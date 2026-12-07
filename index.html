@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MaMcP - Make a Minecraft Pack</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#1e1f2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px system-ui,sans-serif;background:#1e1f2b;color:#eee;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#15161f;padding:10px 14px}
+h1{font-size:16px;margin:0 8px 0 0}
+button,select,input{font:inherit;color:#eee;background:#2d2f42;border:1px solid #444763;border-radius:6px;padding:6px 10px}
+button{cursor:pointer}
+button.on{background:#4a6cf7}
+input[type=color]{padding:0;width:40px;height:32px}
+main{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:12px}
+#list{display:flex;flex-direction:column;gap:6px}
+#list button{text-align:left}
+#tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+#ed{image-rendering:pixelated;touch-action:none;max-width:100%;cursor:crosshair;background:repeating-conic-gradient(#555 0 25%,#777 0 50%) 0 0/16px 16px}
+#wrap{width:100%;max-width:400px;background:#6b8cff center/cover;margin-top:8px}
+#pv{display:block;width:100%;image-rendering:pixelated}
+@media(max-width:700px){main{grid-template-columns:1fr}#list{flex-direction:row;flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header>
+<h1>MaMcP</h1>
+<select id="slot"></select>
+<button id="sv">Save</button><button id="ld">Load</button><button id="cl">Clear</button>
+<input id="name" value="My UI Pack" size="12">
+<button id="ex">Export .mcpack</button>
+<span id="st"></span>
+</header>
+<main>
+<div id="list"></div>
+<div>
+<div id="tools">
+<button data-t="pen" class="on">Pencil</button><button data-t="era">Eraser</button><button data-t="fill">Fill</button><button data-t="pick">Pick</button>
+<input type="color" id="col" value="#ff3355">
+<label><input type="checkbox" id="mir"> Mirror</label>
+<label>Zoom <input type="range" id="zm" min="4" max="40" value="24"></label>
+<button id="un">Undo</button><button id="re">Redo</button><button id="rs">Reset</button>
+</div>
+<canvas id="ed"></canvas>
+<div style="margin-top:14px"><b>Preview</b>
+<input type="color" id="bg" value="#6b8cff"> <input type="file" id="img" accept="image/*">
+<div id="wrap"><canvas id="pv"></canvas></div></div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const HEART=["..XX.XX..",".XXXXXXX.","XXXXXXXXX","XXXXXXXXX",".XXXXXXX.","..XXXXX..","...XXX...","....X....","........."];
+const T=[
+{id:'heart',n:'Heart',p:'heart.png',w:9,h:9,c:'#e8283c',s:HEART},
+{id:'heartbg',n:'Heart background',p:'heart_background.png',w:9,h:9,c:'#3a1a20',s:HEART},
+{id:'food',n:'Food',p:'hunger_full.png',w:9,h:9,c:'#c8772e'},
+{id:'foodbg',n:'Food background',p:'hunger_background.png',w:9,h:9,c:'#3a2a1a'},
+{id:'armor',n:'Armor',p:'armor_full.png',w:9,h:9,c:'#b8c4d8'},
+{id:'armore',n:'Armor empty',p:'armor_empty.png',w:9,h:9,c:'#3a3f4a'},
+{id:'sel',n:'Slot selector',p:'selected_hotbar_slot.png',w:24,h:24,c:'#ffffff',ring:1}
+];
+let cur=T[0],tool='pen',z=24,down=false,undo={},redo={};
+function reset(t,mark){
+ t.x.clearRect(0,0,t.w,t.h);t.x.fillStyle=t.c;
+ if(t.s)t.s.forEach((r,y)=>[...r].forEach((v,x)=>v=='X'&&t.x.fillRect(x,y,1,1)));
+ else if(t.ring){t.x.fillRect(0,0,t.w,2);t.x.fillRect(0,t.h-2,t.w,2);t.x.fillRect(0,0,2,t.h);t.x.fillRect(t.w-2,0,2,t.h)}
+ else{t.x.fillRect(0,1,t.w,t.h-2);t.x.fillRect(1,0,t.w-2,t.h)}
+ t.dirty=!!mark}
+T.forEach(t=>{t.cv=document.createElement('canvas');t.cv.width=t.w;t.cv.height=t.h;t.x=t.cv.getContext('2d',{willReadFrequently:true});reset(t,false);
+ const b=document.createElement('button');b.textContent=t.n;b.onclick=()=>pick(t);t.b=b;$('list').append(b)});
+function pick(t){cur=t;T.forEach(x=>x.b.classList.toggle('on',x==t));z=Math.max(4,Math.min(40,Math.floor(480/Math.max(t.w,t.h))));$('zm').value=z;draw()}
+function draw(){const e=$('ed');e.width=cur.w*z;e.height=cur.h*z;const c=e.getContext('2d');c.imageSmoothingEnabled=false;c.drawImage(cur.cv,0,0,e.width,e.height);
+ if(z>=8){c.strokeStyle='rgba(0,0,0,.25)';c.beginPath();for(let i=1;i<cur.w;i++){c.moveTo(i*z,0);c.lineTo(i*z,e.height)}for(let i=1;i<cur.h;i++){c.moveTo(0,i*z);c.lineTo(e.width,i*z)}c.stroke()}
+ prev()}
+function prev(){const p=$('pv'),W=360;p.width=W;const c=p.getContext('2d');c.imageSmoothingEnabled=false;
+ const g=(t,x,y,s)=>c.drawImage(t.cv,x,y,t.w*s,t.h*s),by=p.height-74;
+ for(let i=0;i<10;i++){g(T[1],12+i*16,by,2);g(T[0],12+i*16,by,2);g(T[3],W-30-i*16,by,2);g(T[2],W-30-i*16,by,2);g(T[5],12+i*16,by-20,2);g(T[4],12+i*16,by-20,2)}
+ g(T[6],(W-48)/2,p.height-50,2)}
+const E=$('ed');
+function xy(e){const r=E.getBoundingClientRect();return[Math.floor((e.clientX-r.left)/r.width*cur.w),Math.floor((e.clientY-r.top)/r.height*cur.h)]}
+function snap(){(undo[cur.id]??=[]).push(cur.x.getImageData(0,0,cur.w,cur.h));if(undo[cur.id].length>50)undo[cur.id].shift();redo[cur.id]=[]}
+function put(x,y){if(x<0||y<0||x>=cur.w||y>=cur.h)return;if(tool=='era')cur.x.clearRect(x,y,1,1);else{cur.x.fillStyle=$('col').value;cur.x.fillRect(x,y,1,1)}}
+function paint(e){const[x,y]=xy(e);put(x,y);if($('mir').checked)put(cur.w-1-x,y);cur.dirty=true;draw()}
+function flood(x,y){const id=cur.x.getImageData(0,0,cur.w,cur.h),d=id.data,k=(a,b)=>(b*cur.w+a)*4,s=[...d.slice(k(x,y),k(x,y)+4)],n=$('col').value,f=[1,3,5].map(i=>parseInt(n.substr(i,2),16));
+ if(f.every((v,i)=>v==s[i])&&s[3]==255)return;
+ const m=a=>d[a]==s[0]&&d[a+1]==s[1]&&d[a+2]==s[2]&&d[a+3]==s[3],q=[[x,y]];
+ while(q.length){const[a,b]=q.pop();if(a<0||b<0||a>=cur.w||b>=cur.h)continue;const i=k(a,b);if(!m(i))continue;d[i]=f[0];d[i+1]=f[1];d[i+2]=f[2];d[i+3]=255;q.push([a+1,b],[a-1,b],[a,b+1],[a,b-1])}
+ cur.x.putImageData(id,0,0)}
+E.onpointerdown=e=>{const[x,y]=xy(e);
+ if(tool=='pick'){const d=cur.x.getImageData(x,y,1,1).data;if(d[3])$('col').value='#'+[...d].slice(0,3).map(v=>v.toString(16).padStart(2,'0')).join('');return}
+ snap();if(tool=='fill'){flood(x,y);cur.dirty=true;draw();return}
+ down=true;E.setPointerCapture(e.pointerId);paint(e)};
+E.onpointermove=e=>down&&paint(e);E.onpointerup=()=>down=false;
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tool=b.dataset.t;document.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x==b))});
+function swap(a,b){const s=a[cur.id]||[];if(!s.length)return;(b[cur.id]??=[]).push(cur.x.getImageData(0,0,cur.w,cur.h));cur.x.putImageData(s.pop(),0,0);cur.dirty=true;draw()}
+$('un').onclick=()=>swap(undo,redo);$('re').onclick=()=>swap(redo,undo);
+$('rs').onclick=()=>{snap();reset(cur,false);draw()};
+$('zm').oninput=e=>{z=+e.target.value;draw()};
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey){const k=e.key.toLowerCase();
+ if(k=='s'){e.preventDefault();save()}else if(k=='z'){e.preventDefault();$('un').click()}else if(k=='y'){e.preventDefault();$('re').click()}}});
+const S=$('slot');for(let i=1;i<=5;i++)S.add(new Option('Slot '+i,i));S.value=localStorage.mamcp_active||1;
+S.onchange=()=>{localStorage.mamcp_active=S.value;load()};
+const msg=t=>$('st').textContent=t+' '+new Date().toLocaleTimeString();
+function save(){const o={name:$('name').value,t:{}};T.forEach(t=>o.t[t.id]={u:t.cv.toDataURL(),d:t.dirty});
+ try{localStorage['mamcp_s'+S.value]=JSON.stringify(o);localStorage.mamcp_active=S.value;msg('Saved slot '+S.value)}catch(e){msg('Save failed')}}
+async function load(){const o=JSON.parse(localStorage['mamcp_s'+S.value]||'null');
+ if(!o){T.forEach(t=>reset(t,false));msg('Empty slot '+S.value);draw();return}
+ $('name').value=o.name;
+ for(const t of T){const s=o.t[t.id];if(!s)continue;await new Promise(r=>{const i=new Image();i.onload=()=>{t.x.clearRect(0,0,t.w,t.h);t.x.drawImage(i,0,0);t.dirty=s.d;r()};i.src=s.u})}
+ msg('Loaded slot '+S.value);draw()}
+$('sv').onclick=save;$('ld').onclick=load;
+$('cl').onclick=()=>{if(confirm('Clear slot '+S.value+'?')){delete localStorage['mamcp_s'+S.value];load()}};
+setInterval(save,300000);
+$('bg').oninput=e=>{$('wrap').style.backgroundImage='none';$('wrap').style.backgroundColor=e.target.value};
+$('img').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image();i.onload=()=>{$('wrap').style.backgroundImage='url('+i.src+')';$('pv').height=Math.round(360*i.height/i.width);draw()};i.src=URL.createObjectURL(f)};
+const CT=[...Array(256)].map((_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0});
+const crc=b=>{let x=-1;for(const v of b)x=CT[(x^v)&255]^(x>>>8);return(x^-1)>>>0};
+const rec=(n,f)=>{const d=new DataView(new ArrayBuffer(n));for(const[o,s,v]of f)s==4?d.setUint32(o,v,true):d.setUint16(o,v,true);return new Uint8Array(d.buffer)};
+function zip(fs){const e=new TextEncoder(),P=[],C=[];let off=0,cs=0;
+ for(const f of fs){const nm=e.encode(f.name),n=f.data.length,c=crc(f.data);
+  P.push(rec(30,[[0,4,0x04034b50],[4,2,20],[12,2,33],[14,4,c],[18,4,n],[22,4,n],[26,2,nm.length]]),nm,f.data);
+  C.push(rec(46,[[0,4,0x02014b50],[4,2,20],[6,2,20],[14,2,33],[16,4,c],[20,4,n],[24,4,n],[28,2,nm.length],[42,4,off]]),nm);
+  off+=30+nm.length+n;cs+=46+nm.length}
+ return new Blob([...P,...C,rec(22,[[0,4,0x06054b50],[8,2,fs.length],[10,2,fs.length],[12,4,cs],[16,4,off]])],{type:'application/zip'})}
+const uid=k=>localStorage[k]??=crypto.randomUUID();
+$('ex').onclick=async()=>{const e=new TextEncoder(),ch=T.filter(t=>t.dirty);if(!ch.length)return msg('Nothing changed yet');
+ const nm=$('name').value||'My UI Pack',m={format_version:2,header:{name:nm,description:'Made with MaMcP',uuid:uid('mamcp_u1'),version:[1,0,0],min_engine_version:[1,20,0]},modules:[{type:'resources',uuid:uid('mamcp_u2'),version:[1,0,0]}]};
+ const fs=[{name:'manifest.json',data:e.encode(JSON.stringify(m,null,2))}];
+ for(const t of ch){const b=await new Promise(r=>t.cv.toBlob(r));fs.push({name:'textures/ui/'+t.p,data:new Uint8Array(await b.arrayBuffer())})}
+ const a=document.createElement('a');a.href=URL.createObjectURL(zip(fs));a.download=nm.replace(/\W+/g,'_')+'.mcpack';a.click();msg('Exported')};
+$('pv').height=200;pick(T[0]);load();
+</script>
+</body>
+</html>
