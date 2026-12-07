@@ -1,0 +1,13 @@
+{
+  "name": "MaMcP - Make a Minecraft Pack",
+  "short_name": "MaMcP",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#1e1f2b",
+  "theme_color": "#1e1f2b",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
